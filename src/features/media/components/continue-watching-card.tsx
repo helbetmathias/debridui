@@ -21,6 +21,7 @@ export function ContinueWatchingCard({ item, onHide }: { item: ContinueWatchingI
     const id = item.imdbId || item.tmdbId || "";
     const cardRef = useRef<HTMLElement>(null);
     const [nearViewport, setNearViewport] = useState(false);
+    const [failedArtwork, setFailedArtwork] = useState<string | null>(null);
     useEffect(() => {
         if (!isNextUp || !cardRef.current) return;
         const observer = new IntersectionObserver(
@@ -69,15 +70,17 @@ export function ContinueWatchingCard({ item, onHide }: { item: ContinueWatchingI
     };
     const image = (
         <div className="relative aspect-video bg-muted/30 overflow-hidden">
-            {art ? (
+            {art && art !== failedArtwork ? (
                 <img
+                    key={art}
                     src={art}
                     alt=""
                     loading="lazy"
+                    onError={() => setFailedArtwork(art)}
                     className="size-full object-cover motion-safe:transition-transform duration-300 group-hover/watch-card:motion-safe:scale-105"
                 />
             ) : (
-                <Film className="absolute inset-0 m-auto size-8 text-muted-foreground" />
+                <Film aria-hidden="true" className="absolute inset-0 m-auto size-8 text-muted-foreground" />
             )}
             {episode && (
                 <span className="absolute bottom-2 left-2 rounded-sm bg-background/85 px-2 py-1 text-xs tabular-nums">

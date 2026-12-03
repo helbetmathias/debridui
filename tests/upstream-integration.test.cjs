@@ -407,6 +407,134 @@ function loader(mocks = {}) {
     return load;
 }
 
+function renderWithMockedHooks() {
+    let position = 0;
+    let activeState;
+    const componentStates = new Map();
+    return {
+        react: {
+            memo: (component) => component,
+            useRef: () => ({ current: null }),
+            useEffect: () => {},
+            useState(initial) {
+                const index = position++;
+                const state = activeState;
+                if (!(index in state)) state[index] = initial;
+                return [
+                    state[index],
+                    (value) => {
+                        state[index] = value;
+                    },
+                ];
+            },
+        },
+        render(component, props) {
+            position = 0;
+            if (!componentStates.has(component)) componentStates.set(component, []);
+            activeState = componentStates.get(component);
+            return component(props);
+        },
+    };
+}
+
+function findElement(tree, predicate) {
+    if (Array.isArray(tree)) {
+        for (const child of tree) {
+            const found = findElement(child, predicate);
+            if (found) return found;
+        }
+        return;
+    }
+    if (!tree?.props) return;
+    return predicate(tree) ? tree : findElement(tree.props.children, predicate);
+}
+
+function assertFailedArtworkFallsBack(render, setSource, fallback, isArtwork) {
+    const first = "https://example.com/expired.webp";
+    const replacement = "https://example.com/fresh.webp";
+    setSource(undefined);
+    assert.ok(findElement(render(), fallback), "missing URLs should show the placeholder");
+    setSource(first);
+    const img = findElement(render(), isArtwork);
+    assert.equal(img?.props.src, first);
+    assert.equal(typeof img.props.onError, "function", "the image must handle load errors");
+    img.props.onError();
+    const failed = render();
+    assert.equal(findElement(failed, isArtwork), undefined);
+    assert.ok(findElement(failed, fallback), "failed URLs should show the placeholder");
+    setSource(replacement);
+    assert.equal(findElement(render(), isArtwork)?.props.src, replacement, "a replacement URL must still load");
+}
+
+test("Continue Watching falls back when artwork fails without hiding replacement artwork", () => {
+    const { Film } = nativeRequire("lucide-react");
+    const hooks = renderWithMockedHooks();
+    let art;
+    const { ContinueWatchingCard } = loader({
+        react: hooks.react,
+        "@tanstack/react-query": {
+            ...nativeRequire("@tanstack/react-query"),
+            useQuery: () => ({ data: art ? { images: { fanart: [art] } } : undefined }),
+        },
+        "@/lib/media": { mediaClient: {} },
+        "./watch-button": { WatchButton: () => null },
+    })("src/features/media/components/continue-watching-card.tsx");
+    const item = { id: "show-1", type: "show", title: "A Show", imdbId: "tt1234567", progress: 35 };
+    assertFailedArtworkFallsBack(
+        () => hooks.render(ContinueWatchingCard, { item, onHide: () => {} }),
+        (url) => {
+            art = url;
+        },
+        (element) => element.type === Film,
+        (element) => element.type === "img"
+    );
+});
+
+test("recent searches show the media placeholder if a poster fails and retry changed URLs", () => {
+    const { Tv } = nativeRequire("lucide-react");
+    const hooks = renderWithMockedHooks();
+    const entry = { title: "A Show", provider: "tmdb", providerId: "1", metadata: { type: "show" } };
+    const { SearchHistorySection } = loader({
+        react: hooks.react,
+        "@bprogress/next/app": { useRouter: () => ({ push: () => {} }) },
+        "@/features/search/hooks/use-search-history": {
+            useSearchHistory: () => ({ data: [entry] }),
+            useClearSearchHistory: () => ({}),
+            useRecordSearchPick: () => ({}),
+            useRemoveFromSearchHistory: () => ({}),
+        },
+    })("src/features/search/components/search-history-section.tsx");
+    const row = findElement(hooks.render(SearchHistorySection, {}), (element) => element.props.entry === entry);
+    assert.ok(row);
+    assertFailedArtworkFallsBack(
+        () => hooks.render(row.type, row.props),
+        (url) => {
+            entry.metadata.posterUrl = url;
+        },
+        (element) => element.type === Tv,
+        (element) => element.type === "img"
+    );
+});
+
+test("user addon query calls the server action without passing React Query context", () => {
+    const calls = [];
+    const addons = [{ id: "an-addon" }];
+    const { useUserAddons } = loader({
+        "@tanstack/react-query": { ...nativeRequire("@tanstack/react-query"), useQuery: (opts) => opts },
+        "@/features/addons/actions/addons": {
+            getUserAddons: (...args) => {
+                calls.push(args);
+                return addons;
+            },
+        },
+        "@/hooks/use-toast-mutation": {},
+    })("src/features/addons/hooks/use-addons.ts");
+    const options = useUserAddons(false);
+    assert.equal(options.enabled, false);
+    assert.equal(options.queryFn({ queryKey: options.queryKey, signal: new AbortController().signal }), addons);
+    assert.deepEqual(calls, [[]]);
+});
+
 test("hero source preferences are independent, limited to two, and mix/deduplicate fairly", () => {
     const load = loader();
     const { serverSettingsSchema } = load("src/lib/schemas.ts");

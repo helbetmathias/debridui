@@ -42,6 +42,7 @@ const HistoryRow = memo(function HistoryRow({
     onSelect: (entry: SearchHistoryEntry) => void;
     onRemove: () => void;
 }) {
+    const [failedPoster, setFailedPoster] = useState<string | null>(null);
     const poster = entry.metadata.posterUrl;
     const kicker = deriveKicker(entry);
     const subtitle = entry.metadata.subtitle;
@@ -58,17 +59,19 @@ const HistoryRow = memo(function HistoryRow({
             commandValue={`history-${entry.provider}-${entry.providerId}`}
             commandKeywords={[entry.title, kicker, subtitle ?? ""]}>
             <div className="shrink-0 w-12 h-[72px] sm:w-14 sm:h-[84px] overflow-hidden rounded-sm bg-muted/50 ring-1 ring-border/30">
-                {poster ? (
+                {poster && poster !== failedPoster ? (
                     <img
+                        key={poster}
                         src={poster}
                         alt={entry.title}
                         className="w-full h-full object-cover"
                         loading="lazy"
                         decoding="async"
+                        onError={() => setFailedPoster(poster)}
                     />
                 ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                        <Icon className="size-4 text-muted-foreground" />
+                        <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
                     </div>
                 )}
             </div>
