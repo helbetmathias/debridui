@@ -75,7 +75,6 @@ if (require.main === module) {
         console.error("DATABASE_URL is required; no migration attempted.");
         process.exit(1);
     }
-    const postgres = require("postgres");
     const folder = path.resolve(__dirname, "../drizzle");
     const journal = JSON.parse(readFileSync(path.join(folder, "meta/_journal.json"), "utf8"));
     const migration = (tag) => {
@@ -83,16 +82,32 @@ if (require.main === module) {
         const sql = readFileSync(path.join(folder, `${tag}.sql`), "utf8");
         return { when: entry.when, sql, hash: createHash("sha256").update(sql).digest("hex") };
     };
-    const sql = postgres(process.env.DATABASE_URL, { prepare: false, max: 1, connect_timeout: 15 });
-    applySimklMigration(sql, migration("0007_simkl_connections"), migration("0006_technical_cleanup"))
-        .then((result) => console.log(result))
+    import("postgres")
+        .then(async ({ default: postgres }) => {
+            const sql = postgres(process.env.DATABASE_URL, {
+                prepare: false,
+                max: 1,
+                connect_timeout: 15,
+                infer: true,
+            });
+            try {
+                console.log(
+                    await applySimklMigration(
+                        sql,
+                        migration("0007_simkl_connections"),
+                        migration("0006_technical_cleanup")
+                    )
+                );
+            } finally {
+                await sql.end({ timeout: 5 });
+            }
+        })
         .catch(() => {
             console.error(
                 "SIMKL migration failed; no partial changes committed. Check the database/schema before retrying."
             );
             process.exitCode = 1;
-        })
-        .finally(() => sql.end({ timeout: 5 }));
+        });
 }
 
 module.exports = { applySimklMigration };

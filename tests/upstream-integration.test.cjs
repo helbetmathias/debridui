@@ -449,6 +449,68 @@ function findElement(tree, predicate) {
     return predicate(tree) ? tree : findElement(tree.props.children, predicate);
 }
 
+test("the file tree renders small lists and virtualizes large lists with accessible rows", () => {
+    const React = nativeRequire("react");
+    const { renderToStaticMarkup } = nativeRequire("react-dom/server");
+    const { QueryClient, QueryClientProvider } = nativeRequire("@tanstack/react-query");
+    const { FileTree } = loader({
+        "@/components/ui/button": { Button: ({ children }) => children },
+        "@/components/ui/checkbox": {
+            Checkbox: ({ "aria-label": label }) => React.createElement("input", { "aria-label": label }),
+        },
+        "@/components/ui/tooltip": {
+            Tooltip: ({ children }) => children,
+            TooltipTrigger: ({ children }) => children,
+            TooltipContent: () => null,
+        },
+        "@/features/auth/components/auth-provider": {
+            useAuthGuaranteed: () => ({ client: {}, currentAccount: { id: "local" } }),
+        },
+        "@/features/files/stores/selection": {
+            useFileSelectedNodes: () => new Set(),
+            useSelectionStore: (select) => select({ updateNodeSelection() {} }),
+        },
+        "@/features/preview/components/preview-button": { PreviewButton: () => null },
+        "@/hooks/use-mobile": { useIsMobile: () => false },
+        "@/lib/media/player": { openInPlayer() {} },
+        "@/stores/settings": { useSettingsStore: (select) => select({ get: () => 60000 }) },
+    })("src/features/files/components/file-tree.tsx");
+
+    const nodes = Array.from({ length: 240 }, (_, index) => ({
+        id: `row-${index}`,
+        name: `fixture-${index}.mkv`,
+        type: "file",
+        size: 1024,
+        children: [],
+    }));
+    const render = (children) => {
+        const client = new QueryClient();
+        try {
+            return renderToStaticMarkup(
+                React.createElement(
+                    QueryClientProvider,
+                    { client },
+                    React.createElement(FileTree, {
+                        fileId: "fixture",
+                        nodes: [{ name: "Fixture folder", type: "folder", children }],
+                    })
+                )
+            );
+        } finally {
+            client.clear();
+        }
+    };
+
+    const small = render(nodes.slice(0, 3));
+    assert.match(small, /Collapse Fixture folder/);
+    assert.match(small, /Select fixture-2\.mkv/);
+    const large = render(nodes);
+    assert.match(large, /height:600px/);
+    assert.match(large, /aria-setsize="241"/);
+    assert.match(large, /Select fixture-0\.mkv/);
+    assert.doesNotMatch(large, /Select fixture-239\.mkv/);
+});
+
 function assertFailedArtworkFallsBack(render, setSource, fallback, isArtwork) {
     const first = "https://example.com/expired.webp";
     const replacement = "https://example.com/fresh.webp";

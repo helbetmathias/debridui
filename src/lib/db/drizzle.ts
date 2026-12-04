@@ -4,7 +4,8 @@ import postgres from "postgres";
 import * as authSchema from "./auth-schema";
 import * as schema from "./schema";
 
-export const client = postgres(process.env.DATABASE_URL!, { prepare: false, max: 1 });
+// Keep the v3 parameter types when binding timestamps and other values in Postgres.js v4.
+export const client = postgres(process.env.DATABASE_URL!, { prepare: false, max: 1, infer: true });
 
 export const db = drizzle(client, {
     schema: {
