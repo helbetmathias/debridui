@@ -3,7 +3,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createRequire } = require("node:module");
 const { test } = require("node:test");
-const ts = require("typescript");
+// TypeScript 7 checks the app via its native CLI; this loader still needs the JS transpiler API.
+const ts = require("typescript-legacy");
 
 const root = path.resolve(__dirname, "..");
 const nativeRequire = createRequire(path.join(root, "package.json"));
@@ -509,6 +510,28 @@ test("the file tree renders small lists and virtualizes large lists with accessi
     assert.match(large, /aria-setsize="241"/);
     assert.match(large, /Select fixture-0\.mkv/);
     assert.doesNotMatch(large, /Select fixture-239\.mkv/);
+});
+
+test("the backup picker sits inside Restore's text column, not beside it", () => {
+    const React = nativeRequire("react");
+    const { renderToStaticMarkup } = nativeRequire("react-dom/server");
+    const { BackupSection } = loader({
+        "@tanstack/react-query": { ...nativeRequire("@tanstack/react-query"), useQueryClient: () => ({}) },
+        "next-themes": { useTheme: () => ({ theme: "dark" }) },
+        "@/features/accounts/actions/user-accounts": {},
+        "@/features/accounts/hooks/use-user-accounts": {},
+        "@/features/addons/actions/addons": {},
+        "@/features/addons/hooks/use-addons": {},
+        "@/features/settings/actions/backup": {},
+        "@/features/settings/actions/settings": {},
+        "@/features/settings/hooks/use-user-settings": {},
+        "@/hooks/use-toast-mutation": { useToastMutation: () => ({}) },
+        "@/stores/settings": { useSettingsStore: (select) => select({}) },
+    })("src/app/(auth)/(app)/settings/_components/backup-section.tsx");
+
+    const markup = renderToStaticMarkup(React.createElement(BackupSection));
+    assert.match(markup, /role="presentation"[^>]*><div><input[^>]*type="file"[^>]*\/><p class="text-sm">Restore<\/p>/);
+    assert.match(markup, /Choose a backup file or drop it here<\/p><\/div><button[^>]*>/);
 });
 
 function assertFailedArtworkFallsBack(render, setSource, fallback, isArtwork) {

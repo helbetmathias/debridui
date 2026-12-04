@@ -325,8 +325,9 @@ export function BackupSection() {
                         "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-sm border border-border/50 p-3 transition-colors duration-200",
                         isDragActive && "border-dashed border-primary bg-primary/5"
                     )}>
-                    <input {...getInputProps()} />
                     <div>
+                        {/* Keep the picker out of the row's flex layout while preserving the dropzone ref. */}
+                        <input {...getInputProps()} />
                         <p className="text-sm">Restore</p>
                         <p className="text-xs text-muted-foreground">
                             {isDragActive ? "Drop to load this backup" : "Choose a backup file or drop it here"}

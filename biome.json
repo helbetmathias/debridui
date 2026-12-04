@@ -1,5 +1,5 @@
 {
-    "$schema": "https://biomejs.dev/schemas/2.4.14/schema.json",
+    "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
     "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
     "files": {
         "ignoreUnknown": true,
@@ -26,7 +26,7 @@
     "linter": {
         "enabled": true,
         "rules": {
-            "recommended": true,
+            "preset": "recommended",
             "performance": {
                 "noImgElement": "off"
             },
@@ -55,6 +55,14 @@
             "bracketSpacing": true
         }
     },
+    "markdown": { "formatter": { "enabled": false } },
+    "yaml": { "formatter": { "enabled": false } },
+    "overrides": [
+        {
+            "includes": ["tests/upstream-integration.test.cjs"],
+            "linter": { "rules": { "correctness": { "noComponentHookFactories": "off" } } }
+        }
+    ],
     "assist": {
         "enabled": true,
         "actions": { "source": { "organizeImports": "on" } }
